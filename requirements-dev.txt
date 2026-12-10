@@ -1,0 +1,3 @@
+# Dependencias para ejecutar las pruebas (además de las de requirements.txt)
+-r requirements.txt
+pytest==9.1.1

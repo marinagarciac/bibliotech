@@ -1,0 +1,124 @@
+# =============================================================================
+# BiblioTech: gateway + 4 microservicios, un contenedor por servicio.
+#
+#   cp .env.example .env        (y cambiar SECRET_KEY y la contraseña del admin)
+#   docker compose up --build -d
+#
+#   API y Swagger:  http://localhost:8000/docs
+#   Estado:         http://localhost:8000/health
+#   Parar:          docker compose down        (añadir -v para borrar los datos)
+# =============================================================================
+
+# Configuración común de todos los contenedores
+x-comun: &comun
+  restart: unless-stopped
+  read_only: true                 # sistema de ficheros de solo lectura
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL                         # sin capacidades privilegiadas de Linux
+  security_opt:
+    - no-new-privileges:true      # impide escalar privilegios
+  environment: &entorno
+    SECRET_KEY: ${SECRET_KEY:?Define SECRET_KEY en el fichero .env}
+    ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+    CARGAR_DATOS_EJEMPLO: ${CARGAR_DATOS_EJEMPLO:-true}
+    APP_VERSION: ${APP_VERSION:-1.0.0}
+    AUTH_URL: http://auth:8001
+    CATALOGO_URL: http://catalogo:8002
+    PRESTAMOS_URL: http://prestamos:8003
+    NOTIFICACIONES_URL: http://notificaciones:8004
+
+services:
+  gateway:
+    <<: *comun
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    image: bibliotech/gateway:${APP_VERSION:-1.0.0}
+    container_name: bibliotech-gateway
+    ports:
+      - "${HOST_PORT:-8000}:8000"   # el ÚNICO puerto publicado
+    environment:
+      <<: *entorno
+      LOGIN_MAX_INTENTOS_MIN: ${LOGIN_MAX_INTENTOS_MIN:-10}
+    networks: [frontend, backend]
+    depends_on:
+      auth: {condition: service_healthy}
+      catalogo: {condition: service_healthy}
+      prestamos: {condition: service_healthy}
+      notificaciones: {condition: service_healthy}
+
+  auth:
+    <<: *comun
+    build:
+      context: .
+      dockerfile: auth_service/Dockerfile
+    image: bibliotech/auth:${APP_VERSION:-1.0.0}
+    container_name: bibliotech-auth
+    environment:
+      <<: *entorno
+      AUTH_DATABASE_URL: sqlite:////app/data/auth.db
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NOMBRE: ${ADMIN_NOMBRE:-Administrador}
+    volumes: [datos-auth:/app/data]
+    networks: [backend]
+
+  catalogo:
+    <<: *comun
+    build:
+      context: .
+      dockerfile: catalogo_service/Dockerfile
+    image: bibliotech/catalogo:${APP_VERSION:-1.0.0}
+    container_name: bibliotech-catalogo
+    environment:
+      <<: *entorno
+      CATALOGO_DATABASE_URL: sqlite:////app/data/catalogo.db
+    volumes: [datos-catalogo:/app/data]
+    networks: [backend]
+
+  prestamos:
+    <<: *comun
+    build:
+      context: .
+      dockerfile: prestamos_service/Dockerfile
+    image: bibliotech/prestamos:${APP_VERSION:-1.0.0}
+    container_name: bibliotech-prestamos
+    environment:
+      <<: *entorno
+      PRESTAMOS_DATABASE_URL: sqlite:////app/data/prestamos.db
+      EXPIRAR_RESERVAS_CADA_MIN: ${EXPIRAR_RESERVAS_CADA_MIN:-10}
+    volumes: [datos-prestamos:/app/data]
+    networks: [backend]
+
+  notificaciones:
+    <<: *comun
+    build:
+      context: .
+      dockerfile: notificaciones_service/Dockerfile
+    image: bibliotech/notificaciones:${APP_VERSION:-1.0.0}
+    container_name: bibliotech-notificaciones
+    environment:
+      <<: *entorno
+      NOTIFICACIONES_DATABASE_URL: sqlite:////app/data/notificaciones.db
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-BiblioTech <no-responder@bibliotech.local>}
+    volumes: [datos-notificaciones:/app/data]
+    networks: [backend, salida]   # "salida" solo para llegar al servidor SMTP
+
+networks:
+  frontend: {}
+  backend:
+    internal: true    # red privada: desde fuera solo se llega a través del gateway
+  salida: {}
+
+# Cada servicio tiene su propia base de datos en su propio volumen
+volumes:
+  datos-auth:
+  datos-catalogo:
+  datos-prestamos:
+  datos-notificaciones:

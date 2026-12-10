@@ -1,0 +1,27 @@
+# Ficheros que NO se envían al build de Docker (imágenes más pequeñas y sin secretos)
+**/__pycache__/
+*.pyc
+.git
+.gitignore
+.venv
+venv/
+.pytest_cache/
+tests/
+scripts/
+docs/
+data/
+**/data/
+*.db
+.env
+*.env
+!.env.example
+.vscode/
+.idea/
+*.md
+*.pdf
+*.docx
+*.pptx
+requirements-dev.txt
+pytest.ini
+compose.yaml
+main.py
