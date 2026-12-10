@@ -1,0 +1,9 @@
+# Dependencias del servicio de Catálogo
+fastapi==0.123.9
+starlette==0.50.0
+pydantic==2.12.5
+uvicorn==0.38.0
+httpx==0.28.1
+python-jose==3.5.0
+bcrypt==5.0.0
+SQLAlchemy==2.0.44
